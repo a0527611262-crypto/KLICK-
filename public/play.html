@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>קליק קליק - משתתף</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap">
+<style>
+:root{--bg:#120b3d;--bg2:#2b1a8f;--card:rgba(255,255,255,.08);--bd:rgba(255,255,255,.16);--gold:#ffd23f;--a:#ff4d6d;--b:#2f8cff;--c:#ffa41b;--d:#1fcf8f;--mut:#b9b1ee;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:#fff;font-family:"Rubik","Segoe UI",Arial,sans-serif;background:radial-gradient(ellipse at 50% -10%,var(--bg2),transparent 60%),var(--bg);background-attachment:fixed}
+main{max-width:620px;margin:0 auto;padding:18px}
+.logo{text-align:center;margin:10px 0;font-weight:900;font-size:2.8rem;color:var(--gold);text-shadow:0 3px 0 #e0402f,0 6px 0 #7d1a8f;transform:rotate(-2deg)}
+.panel{background:var(--card);border:1px solid var(--bd);border-radius:22px;padding:18px;margin:14px 0;text-align:center}
+.mut{color:var(--mut)}input{font:inherit;font-size:1.2rem;color:#fff;background:rgba(0,0,0,.28);border:1px solid var(--bd);border-radius:14px;padding:12px;width:100%;margin:8px 0;text-align:center}
+.btn{font:inherit;font-weight:800;border:0;border-radius:16px;padding:14px 28px;background:var(--gold);color:#2a1560;font-size:1.2rem;cursor:pointer;box-shadow:0 5px 0 #c99a00;width:100%}
+.q{font-size:1.6rem;font-weight:800;line-height:1.25;margin:6px 0 12px}
+.opts{display:grid;gap:12px}
+.opt{font:inherit;border:0;border-radius:20px;padding:20px 16px;font-size:1.3rem;font-weight:700;color:#fff;text-align:start;display:flex;gap:12px;align-items:center;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.28)}
+.opt i{flex:none;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.28);display:grid;place-items:center;font-style:normal}
+.o0{background:var(--a)}.o1{background:var(--b)}.o2{background:var(--c);color:#2a1560}.o3{background:var(--d);color:#08382a}
+.opt:disabled{cursor:default}.opt.dim{opacity:.3}.opt.pick{outline:4px solid #fff}
+.big{font-size:2.2rem;font-weight:900}.good{color:var(--d)}.bad{color:var(--a)}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+var SH=["▲","◆","●","■"],S=null,me=+sessionStorage.getItem("n")||0,mine=null,qi=-1,app=document.getElementById("app");
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e;}
+function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json();});}
+new EventSource("/api/events").onmessage=function(e){S=JSON.parse(e.data);render();};
+
+function render(){
+  app.textContent="";app.appendChild(el("div","logo","קליק קליק"));
+  if(sessionStorage.getItem("code")!==S.code)me=0;
+  var p=S.players.filter(function(x){return x.n===me;})[0];
+  if(!me||!p&&S.phase!=="ready")return join();
+  if(!p)return join();
+  if(S.phase==="q"&&qi!==S.i){qi=S.i;mine=null;}
+  var c=el("div","panel");
+  c.appendChild(el("div","mut","שלום "+p.name+" | ניקוד: "+p.score));
+  if(S.phase==="ready"||S.phase==="setup"){c.appendChild(el("div","q","מחכים שהמשחק יתחיל"));app.appendChild(c);return;}
+  if(S.phase==="end"){var rk=S.players.slice().sort(function(a,b){return b.score-a.score;}).findIndex(function(x){return x.n===me;})+1;
+    c.appendChild(el("div","big","מקום "+rk));c.appendChild(el("div","mut","המשחק הסתיים. "+p.score+" נקודות"));app.appendChild(c);return;}
+  c.appendChild(el("div","q",S.q.q));app.appendChild(c);
+  var og=el("div","opts");
+  S.q.opts.forEach(function(o,k){
+    var b=el("button","opt o"+k);b.appendChild(el("i","",SH[k]));b.appendChild(el("span","",o));
+    b.disabled=S.phase!=="q"||p.answered||mine!==null;
+    if(mine===k||p.ans===k)b.classList.add("pick");
+    if(S.phase==="r")b.classList.add(k===S.q.ok?"pick":"dim");
+    b.onclick=function(){mine=k;post("/api/answer",{n:me,k:k});render();};og.appendChild(b);
+  });app.appendChild(og);
+  var r=el("div","panel");
+  if(S.phase==="q")r.appendChild(el("div","mut",p.answered||mine!==null?"התשובה התקבלה. ממתינים לשאר":"בחרו תשובה מהר"));
+  else{var ok=p.ans===S.q.ok;r.appendChild(el("div","big "+(ok?"good":"bad"),p.ans===null?"לא ענית":(ok?"נכון! +"+p.gain:"לא נכון")));}
+  app.appendChild(r);
+}
+function join(){
+  var c=el("div","panel");c.appendChild(el("div","q","כניסה למשחק"));
+  var code=el("input");code.placeholder="קוד המשחק";code.inputMode="numeric";var nm=el("input");nm.placeholder="השם שלכם";
+  var err=el("div","bad"),b=el("button","btn","כניסה");
+  b.onclick=function(){post("/api/join",{code:code.value.trim(),name:nm.value}).then(function(r){if(r.error){err.textContent=r.error;return;}me=r.n;sessionStorage.setItem("n",r.n);sessionStorage.setItem("code",code.value.trim());render();});};
+  [code,nm,err,b].forEach(function(x){c.appendChild(x);});app.appendChild(c);
+}
+</script>
+</body>
+</html>
